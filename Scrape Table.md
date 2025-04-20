@@ -167,7 +167,7 @@ To get all data at once.
 ```php
 iterator_to_array( $iterator );
 ```
-Each item will get indexed by value of DeveloperDetails::Address as passed to "MarshallTableRow" #2 param above. See method `DevTable::getInjectedOrDefaultTransformers()` method in [Step 2](#step-2) above.
+Each item will get indexed by value of DeveloperDetails::Address as passed to [MarshallTableRow] #2 param above. See method `DevTable::getInjectedOrDefaultTransformers()` method in [Step 2](#step-2) above.
 
 ```php
 $all = [
@@ -181,4 +181,5 @@ $all = [
 [Accented Single Table Scraper]: ../blob/main/Src/AccentedSingleTableScraper.php
 [Using PHP DOMNode]: ../blob/main/Src/Traits/Table/HtmlTableFromNode.php
 [Using only string]: ../blob/main/Src/Traits/Table/HtmlTableFromString.php
+[MarshallTableRow]: ../blob/main/Src/Marshaller/MarshallTableRow.php
 ```
