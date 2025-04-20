@@ -74,7 +74,7 @@ class DevTable extends AccentedSingleTableScraper implements Validatable {
     protected function getInjectedOrDefaultTransformers(): array {
         $transformers = parent::getInjectedOrDefaultTransformers();
 
-        if ( ! $this->hasDefaultTransformerProvided( for: Table::Column ) ) {
+        if ( ! $this->hasDefaultTransformerProvided( for: Table::Row ) ) {
             $invalidCount    = $this->getScraperSource()->name . ' ' . self::INVALID_COUNT;
             $indexKey        = DeveloperDetails::Address->value; // Each dataset indexed by address.
             $transformers[0] = new MarshallTableRow( $invalidCount, $indexKey );
