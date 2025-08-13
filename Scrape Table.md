@@ -139,10 +139,10 @@ class DeveloperTableScraper extends TableScrapingService {
 **Client code:**
 Performs below task using above scraping and parsing concretes created at [Step 2](#step-2):
 
-1: Fetches content from "https://fake.wiki.org/dev-list"
-2: Caches it to "Tests/Resource/single-table.html"
-3: Parses content of "single-table.html" data
-4: Generates iterator with all four columns: "name, title, address, age" as a single dataset.
+- Fetches content from "https://fake.wiki.org/dev-list"
+- Caches it to "Tests/Resource/single-table.html"
+- Parses content of "single-table.html" data
+- Generates iterator with all four columns: "name, title, address, age" as a single dataset.
 
 Using [Test Table Source](single-table.html) as an example:
 
@@ -214,4 +214,4 @@ $collectAsArray = iterator_to_array( $parsedDataIterator );
 [Using PHP DOMNode]: ../blob/main/Src/Traits/Table/HtmlTableFromNode.php
 [Using only string]: ../blob/main/Src/Traits/Table/HtmlTableFromString.php
 [MarshallTableRow]: ../blob/main/Src/Marshaller/MarshallTableRow.php
-[Table]: ../blob/main/Tests/Resource/single-table.html
+[Test Table Source]: ../blob/main/Tests/Resource/single-table.html
