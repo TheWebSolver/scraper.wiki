@@ -9,7 +9,7 @@ To extract table contents, above abstract class can be extended. Keep in mind, I
 
 ### Step 1
 
-Create an enum that maps to each table column in the same order they exist at source.
+Create an enum that maps to each table column by defining cases in the same order they exist at source.
 
 ```php
 /** @template-implements BackedEnum<string> */
@@ -31,7 +31,7 @@ enum DeveloperDetails: string {
 
 ### Step 2
 
-Then, create a concrete that scrapes html table that has accented characters. We want each table column to return a string value, hence we will use generic return type as string.
+Then, create concretes that will scrape and parse html table with accented characters. We want each table column to return a string value, hence we will use generic return type as string.
 
 ```php
 use DeveloperDetails;
@@ -139,14 +139,16 @@ class DeveloperTableScraper extends TableScrapingService {
 **Client code:**
 Performs below task using above scraping and parsing concretes created at [Step 2](#step-2):
 
-- Fetches content from "https://fake.wiki.org/dev-list"
-- Caches it to "Tests/Resource/single-table.html"
-- Parses content of "single-table.html" data
-- Generates iterator with all four columns: "name, title, address, age" as a single dataset.
+- Fetches content from _https://fake.wiki.org/dev-list_
+- Caches it to _Tests/Resource/single-table.html_
+- Parses content of _single-table.html_ data
 
 Using [Test Table Source] as an example:
 
 #### Basic Usage
+
+- Generates iterator with all four columns: _name | title | address | age_ as a single dataset.
+- Indexes dataset by parsed dataset's _name_.
 
 ```php
 $service = new DeveloperTableScraper( new DeveloperTableTracer() );
@@ -173,6 +175,9 @@ $collectAsArray = iterator_to_array( $parsedDataIterator );
 ```
 
 #### Advanced Usage
+
+- Generates iterator with only two columns: _title | age_ as a single dataset.
+- Does not index dataset by any of the parsed dataset value.
 
 ```php
 $service = new DeveloperTableScraper(
