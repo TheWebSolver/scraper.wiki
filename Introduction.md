@@ -26,18 +26,23 @@ To support maximum interoperability, this library is created following Interface
 
 To scrape data from URL, concrete class must use [ScrapeFrom] attribute to define the source URL and cache filename (with extension, **_.html_** is recommended).
 
-For tracing content that supports a collection of dataset such as Table Columns (**_\<td\>_**), List (**\<li\>**), etc., [CollectFrom] attribute may be used to provide indices for mapping with the collected data.
+For tracing content that supports a collection of dataset such as Table Columns (**_\<td\>_**), List (**\<li\>**), etc., [CollectUsing] attribute may be used to provide indices for mapping as index keys of collected dataset.
 
 ### Transformers
 
 When tracing data, transformers may be used to transform the scraped data currently being traced. Transformer is scope-aware. Meaning, it can only be used within the object scope where a certain behavior is needed.
 
-Besides base transformers, aptly named Marshaller (inside **_Marshaller_** directory), there are other transformers that may extend behavior of marshaller that are inside following directories:
+> For eg: if a table is being traced, a concrete may implement [Table Tracer], [Accented Indexable Item], and [Validatable] interfaces to validate traced dataset by using [Item Validator Proxy] to transform as well as validate those traced table columns.
+
+Transformers are grouped following below design patterns (and exist in their respective directories):
 
 - **_Decorator_**: Accepts base transformer to attach additional behavior
 - **_Proxy_**: Uses one or more transformers to handle complex transformation on its own
 
 [Scrapable]: ../blob/main/Src/Interfaces/Scrapable.php
 [Table Tracer]: ../blob/main/Src/Interfaces/TableTracer.php
-[CollectFrom]: ../blob/main/Src/Attributes/CollectFrom.php
+[Accented Indexable Item]: ../blob/main/Src/Interfaces/AccentedIndexableItem.php
+[Validatable]: ../blob/main/Src/Interfaces/Validatable.php
+[CollectUsing]: ../blob/main/Src/Attributes/CollectUsing.php
 [ScrapeFrom]: ../blob/main/Src/Attributes/ScrapeFrom.php
+[Item Validator Proxy]: ../blob/main/Src/Proxy/ItemValidatorProxy.php

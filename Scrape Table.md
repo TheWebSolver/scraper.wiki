@@ -1,9 +1,6 @@
-By default, it ships with following abstract classes:
+By default, it ships with [Table Scraping Service] abstract class that scrapes data from the source URL, traces table structure, and generates data of respective structures traced.
 
-- [Single Table Scraper]: Scrapes data from the source URL, traces table structure, and generates data of respective structures traced.
-- [Accented Single Table Scraper]: Extends Single Table Structure to support transformation of accented characters.
-
-To extract table contents, any one of the above abstract can be extended. Keep in mind, neither of these abstract classes implements [Table Tracer] methods. To support this, there are two _traits_ that implements these methods:
+To extract table contents, above abstract class can be extended. Keep in mind, It however does not implement [Table Tracer] methods. To support this, there are two _traits_ that implements these methods (see usage in [Step 2](#step-2) below):
 
 - [Using PHP DOMNode]: It uses PHP's DOM API and can also support extracting multiple tables from HTML document.
 - [Using only string]: It uses regex and only supports extracting a single table from HTML document.
@@ -12,7 +9,7 @@ To extract table contents, any one of the above abstract can be extended. Keep i
 
 ### Step 1
 
-Create an enum that maps to each table column respectively.
+Create an enum that maps to each table column in the same order they exist at source.
 
 ```php
 /** @template-implements BackedEnum<string> */
@@ -39,147 +36,182 @@ Then, create a concrete that scrapes html table that has accented characters. We
 ```php
 use DeveloperDetails;
 use TheWebSolver\Codegarage\Scraper\Enums\Table;
+use TheWebSolver\Codegarage\Scraper\Traits\Diacritic;
+use TheWebSolver\Codegarage\Test\DOMDocumentFactoryTest;
 use TheWebSolver\Codegarage\Scraper\Error\ValidationFail;
 use TheWebSolver\Codegarage\Scraper\Attributes\ScrapeFrom;
-use TheWebSolver\Codegarage\Scraper\Attributes\CollectFrom;
+use TheWebSolver\Codegarage\Scraper\Interfaces\TableTracer;
 use TheWebSolver\Codegarage\Scraper\Interfaces\Validatable;
+use TheWebSolver\Codegarage\Scraper\Attributes\CollectUsing;
 use TheWebSolver\Codegarage\Scraper\Proxy\ItemValidatorProxy;
+use TheWebSolver\Codegarage\Scraper\Service\TableScrapingService;
+use TheWebSolver\Codegarage\Scraper\Interfaces\AccentedIndexableItem;
 use TheWebSolver\Codegarage\Scraper\Traits\Table\HtmlTableFromString;
 
-/** @template-extends AccentedSingleTableScraper<string> */
-[ScrapeFrom('Wiki Dev List', url: 'https://fake.wiki.org/dev-list', filename: 'developer-list.html')]
-[CollectFrom(DeveloperDetails::class)]
-// To collect only "name" and "age" Table Columns, use like so.
-// [CollectFrom(DeveloperDetails::class, DeveloperDetails::Name, DeveloperDetails::Age)]
-class DevTable extends AccentedSingleTableScraper implements Validatable {
+/** @template-extends TableTracer<string> */
+[CollectUsing(DeveloperDetails::class, DeveloperDetails::Name)]
+// To collect only "name" and "age" Table Columns by omitting enum cases
+// "Title" & "Address" as columns and not using index key, use like so:
+// [CollectUsing(DeveloperDetails::class, null, DeveloperDetails::Name, null, null, DeveloperDetails::Age)]
+class DeveloperTableTracer implements TableTracer, AccentedIndexableItem, Validatable {
     /**
      * @use HtmlTableFromString<string>
      * Because there is only one table, we'll use string trait.
      */
-    use HtmlTableFromString;
+    use HtmlTableFromString, Diacritic;
 
-    // We need to translit title, so we will provide it here.
-    protected array $transliterationColumnNames = array( DeveloperDetails::Title->value );
+    /**
+     * @var list<string> $accentedItemIndices
+     * We need to translit title, so we will provide it here.
+     */
+	public function __construct(
+        protected array $accentedItemIndices = [ DeveloperDetails::Title->value ]
+    ) {};
+
+    public function indicesWithAccentedCharacters(): array {
+        return $this->accentedItemIndices;
+    }
 
     public function validate( $content ): void {
         $column = DeveloperDetails::from( $this->getCurrentItemIndex() );
 
-        $column->isValid( $content ) || throw new ValidationFail( 'Fail for ' . $column->value );
+        $column->isValid( $content ) || throw new ValidationFail( "Fail for {$column->value}" );
+    }
+}
+
+/**
+ * @template TTracer of TableTracer<string>
+ * @template-extends TableScrapingService<string,TTracer>
+ */
+[ScrapeFrom('Wiki Dev List', url: 'https://fake.wiki.org/dev-list', filename: 'single-table.html')]
+class DeveloperTableScraper extends TableScrapingService {
+    /** @param TTracer $tableTracer */
+    public function __construct( protected TableTracer $tableTracer, ?ScrapeFrom $scrapeFrom = null ) {
+        // We will let the client provide scraper source via constructor injection also.
+        // This is just for demonstration as we already provide it as class attribute.
+        $scrapeFrom && $this->setScraperSource( $scrapeFrom );
+
+        parent::__construct( $tableTracer );
+    }
+
+    public function parse( string $content ): Iterator {
+        // We'll provide default transformers if is not provided by the client.
+        $this->getTableTracer()->addEventListener( Table::Row, $this->hydrateWithDefaultTransformers( ... ) );
+
+        yield from $this->currentTableIterator( $content );
     }
 
     protected function defaultCachePath(): string {
-        // ...path/to/directory where "developer-list.html" to be cached.
+        // ...path/to/directory-name where file "single-table.html" (as in ScrapeFrom attribute) is to be cached.
+        // Below is the real path used for test files.
+        return DOMDocumentFactoryTest::RESOURCE_PATH;
     }
 
-    protected function getInjectedOrDefaultTransformers(): array {
-        $transformers = parent::getInjectedOrDefaultTransformers();
+    protected function hydrateWithDefaultTransformers( TableTraced $event ): void {
+        $tracer = $event->tracer;
 
-        if ( ! $this->hasDefaultTransformerProvided( for: Table::Row ) ) {
-            $invalidCount    = $this->getScraperSource()->name . ' ' . self::INVALID_COUNT;
-            $indexKey        = DeveloperDetails::Address->value; // Each dataset indexed by address.
-            $transformers[0] = new MarshallTableRow( $invalidCount, $indexKey );
+        if (
+            ! $tracer->hasTransformer( Table::Column )
+                && $tracer instanceof AccentedIndexableItem
+                && $tracer instanceof Validatable
+        ) {
+            // This transformer will always be used for "DeveloperTableTracer"
+            // because that tracer implements both of above interfaces.
+            $tracer->addTransformer( Table::Column, new ItemValidatorProxy() );
         }
 
-        // We'll use proxy that will translit and validate each column.
-        if ( ! $this->hasDefaultTransformerProvided( for: Table::Column ) ) {
-            $transformers[1] = new ItemValidatorProxy();
+        if ( $tracer->hasTransformer( Table::Row ) ) {
+            return;
         }
 
-        return $transformers;
+        $rowTransformer = new MarshallTableRow(
+            invalidCountMsg: $this->getScraperSource()->name . ' ' . Indexable::INVALID_COUNT,
+            indexKey: $tracer->getIndicesSource()?->indexKey
+        );
+
+        $tracer->addTransformer( Table::Row, $rowTransformer );
     }
 }
 ```
 
 ### Step 3
 
-Lets say, data to scrape is:
+**Client code:**
+Performs below task using above scraping and parsing concretes created at [Step 2](#step-2):
 
-```html
-<!DOCTYPE html>
-    <!-- head and other shenanigans here... -->
-    <table id="developer-list" class="sortable collapsible">
-        <thead>
-            <tr>
-                <th>Developer Name</th>
-                <th><span class="nowrap">Job Title</span></th>
-                <th><span>Full Address</span></th>
-                <th>Age</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td>John Doe</td>
-                <td>PHP Devel&ocirc;per</td>
-                <td>Ktm</td>
-                <td>22</td>
-            </tr>
-            <tr>
-                <td>Lorem Ipsum</td>
-                <td>JS Developer</td>
-                <td>Bkt</td>
-                <td>19</td>
-            </tr>
-        </tbody>
-    </table>
-</html>
-```
+1: Fetches content from "https://fake.wiki.org/dev-list"
+2: Caches it to "Tests/Resource/single-table.html"
+3: Parses content of "single-table.html" data
+4: Generates iterator with all four columns: "name, title, address, age" as a single dataset.
 
-### Step 4
+Using [Test Table Source](single-table.html) as an example:
 
-Now, lets scrape and trace table.
+#### Basic Usage
 
 ```php
-$scraper = new DevTable();
+$service = new DeveloperTableScraper( new DeveloperTableTracer() );
 
-// If table heads does not need to be traced.
-$scraper->traceWithout( Table::THead );
+$service->toCache( $service->scrape() );
 
-// If only "name" and "age" Table Columns needs to be traced (when passed to "CollectFrom" attribute),
-// then we will need to provide DeveloperDetails case offset in other positions (starting with 0).
-$scraper->addEventListener(
-    Table::Row,
-    // Ignore Title & Address case at position "1" and "2".
-    fn( $tracer ) => $tracer->setItemsIndices( $this->collectSourceItems(), 1, 2 )
+$parsedDataIterator = $service->parse( $service->fromCache() );
+
+// OPTION 1: Either retrieve each dataset:
+$firstDataKey = $parsedDataIterator->key();
+// Will be: "John Doe"
+$firstDataSet = $parsedDataIterator->current()->getArrayCopy();
+// Will be: ['name' => 'John Doe', 'title' => 'PHP Developer', 'address' => 'Ktm', 'age' => '22']
+
+$parsedDataIterator->next();
+// Then, extract second data key & set and so on.
+
+// OPTION 2: Or, collect everything as once as an array.
+$collectAsArray = iterator_to_array( $parsedDataIterator );
+// Will be: [
+//  'John Doe'    => ['name' => 'John Doe', 'title' => 'PHP Developer', 'address' => 'Ktm', 'age' => '22'],
+//  'Lorem Ipsum' => ['name' => 'Lorem Ipsum', 'title' => 'JS Developer', 'address' => 'Bkt', 'age' => '19']
+// ]
+```
+
+#### Advanced Usage
+
+```php
+$service = new DeveloperTableScraper(
+    new DeveloperTableTracer(),
+    // Use different source but cache to same file (for simplicity sake to corroborate examples of basic usage).
+    new ScrapeFrom('Dev List Alt', url: 'https://fake.devs.org/list', filename: 'single-table.html')
 );
 
-$table = $scraper->scrape();
-$scraper->toCache( $table ); // Saved to "path/to/directory/developer-list.html".
-$iterator = $scraper->parse();
-```
+$service->getTableTracer()
+    ->traceWithout( Table::Caption, Table::THead ) // Don't trace caption and table head contents, if exists.
+    ->addEventListener( Table::Row, static fn( TableTraced $e ) => $e->tracer->setIndicesSource( new CollectUsing(
+        // Collect only "title" and "age" columns without indexing dataset.
+        DeveloperDetails::class, null, null, DevDetails::Title, null, DevDetails::Age
+    ) ) );
 
-Getting first item:
+// To replace row transformer provided by $service:
+// $service->addTransformer( Table::Row, new CustomRowTransformer() );
 
-```php
-$iterator->current()->getArrayCopy();
-$johnDoe = ['name' => 'John Doe', 'title' => 'PHP Developer', 'address' => 'ktm', 'age' => '22'];
-```
+$service->toCache( $service->scrape() );
 
-Getting next item:
+$parsedDataIterator = $service->parse( $service->fromCache() );
 
-```php
-$iterator->next();
+// OPTION 1: Either retrieve each dataset:
+$firstDataKey = $parsedDataIterator->key();
+// Will be: "0" (no index key provided)
+$firstDataSet = $parsedDataIterator->current()->getArrayCopy();
+// Will be: [ 'title' => 'PHP Developer', 'age' => '22' ]
 
-$iterator->current()->getArrayCopy();
-$lorem = ['name' => 'Lorem Ipsum', 'title' => 'JS Developer', 'address' => 'Bkt', 'age' => '19'];
-```
+$parsedDataIterator->next();
+// Then, extract second data key & set and so on.
 
-To get all data at once.
-```php
-iterator_to_array( $iterator );
-```
-Each item will get indexed by value of DeveloperDetails::Address as passed to [MarshallTableRow] #2 param above. See method `DevTable::getInjectedOrDefaultTransformers()` method in [Step 2](#step-2) above.
-
-```php
-$all = [
-    'Ktm' => ['name' => 'John Doe', 'title' => 'PHP Developer', 'address' => 'Ktm', 'age' => '22'],
-    'Bkt' => ['name' => 'Lorem Ipsum', 'title' => 'JS Developer', 'address' => 'Bkt', 'age' => '19']
-];
+// OPTION 2: Or, collect everything as once as an array.
+$collectAsArray = iterator_to_array( $parsedDataIterator );
+// Will be: [ [ 'title' => 'PHP Developer', 'age' => '22'], [ 'title' => 'JS Developer', 'age' => '19'] ]
 ```
 
 [Table Tracer]: ../blob/main/Src/Interfaces/TableTracer.php
-[Single Table Scraper]: ../blob/main/Src/SingleTableScraper.php
-[Accented Single Table Scraper]: ../blob/main/Src/AccentedSingleTableScraper.php
+[Table Scraping Service]: ../blob/main/Src/Service/TableScrapingService.php
 [Using PHP DOMNode]: ../blob/main/Src/Traits/Table/HtmlTableFromNode.php
 [Using only string]: ../blob/main/Src/Traits/Table/HtmlTableFromString.php
 [MarshallTableRow]: ../blob/main/Src/Marshaller/MarshallTableRow.php
-```
+[Table]: ../blob/main/Tests/Resource/single-table.html
