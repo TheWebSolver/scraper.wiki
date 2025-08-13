@@ -144,7 +144,7 @@ Performs below task using above scraping and parsing concretes created at [Step 
 - Parses content of "single-table.html" data
 - Generates iterator with all four columns: "name, title, address, age" as a single dataset.
 
-Using [Test Table Source](single-table.html) as an example:
+Using [Test Table Source] as an example:
 
 #### Basic Usage
 
